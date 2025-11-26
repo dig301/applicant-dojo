@@ -258,7 +258,60 @@ def summarize_metrics(
     - Ensure robust handling of edge cases (all nulls, single value, etc.)
     - Document your metric choices in NOTES.md
     """
-    # TODO: Implement this function
-    raise NotImplementedError(
-        "summarize_metrics() must be implemented by the candidate"
-    )
+    if data is None or data.empty:
+        raise ValueError("Input data is empty")
+
+    df = data.copy()
+
+    if group_by and group_by not in df.columns:
+        raise ValueError(f"group_by column '{group_by}' not found in data")
+
+    if time_window:
+        if "timestamp" not in df.columns:
+            raise ValueError("time_window specified but 'timestamp' column missing")
+        df = df.set_index("timestamp")
+
+    # create a grouping object
+    if time_window:
+        grouped = df.groupby(group_by) if group_by else [(None, df)]
+
+        iter_groups = []
+        for key, group_df in grouped:
+            for ts, ts_df in group_df.resample(time_window):
+                iter_groups.append((f"{key}_{ts}" if key is not None else str(ts), ts_df))
+    else:
+        if group_by:
+            iter_groups = [(key, g) for key, g in df.groupby(group_by)]
+        else:
+            iter_groups = [("overall", df)]
+
+    result: Dict[str, Dict[str, float]] = {}
+    for key, group_df in iter_groups:
+        numeric_cols = group_df.select_dtypes(include=[np.number]).columns
+        metrics: Dict[str, float] = {}
+
+        if len(numeric_cols) > 0:
+            metrics["mean"] = group_df[numeric_cols].mean().mean()
+            metrics["std"] = group_df[numeric_cols].std().mean()
+            metrics["min"] = group_df[numeric_cols].min().min()
+            metrics["max"] = group_df[numeric_cols].max().max()
+            metrics["null_count"] = group_df[numeric_cols].isna().sum().sum()
+        else:
+            metrics.update({"mean": np.nan, "std": np.nan, "min": np.nan, "max": np.nan, "null_count": 0})
+
+        metrics["count"] = len(group_df)
+
+        if "quality" in group_df.columns:
+            good_mask = group_df["quality"].astype(str).str.upper() == "GOOD"
+            metrics["good_quality_pct"] = 100 * good_mask.sum() / len(group_df)
+        else:
+            metrics["good_quality_pct"] = np.nan
+
+        if "is_anomaly" in group_df.columns:
+            metrics["anomaly_rate"] = group_df["is_anomaly"].sum() / len(group_df)
+        else:
+            metrics["anomaly_rate"] = np.nan
+
+        result[key] = metrics
+
+    return result
