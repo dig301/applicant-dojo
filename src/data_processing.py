@@ -26,14 +26,14 @@ def ingest_data(
 ) -> pd.DataFrame:
     """
     Ingest and consolidate multiple batches of industrial sensor data.
-    
+
     This function must handle real-world data quality issues:
     - Missing or null values
     - Duplicate readings
     - Out-of-order timestamps
     - Data from different sensors with different units
     - Potentially empty batches
-    
+
     Args:
         data_batches: List of DataFrames, each with columns:
             - timestamp (datetime): When the reading was taken
@@ -42,19 +42,19 @@ def ingest_data(
             - unit (str): Unit of measurement
             - quality (str): Data quality flag ("GOOD", "BAD", "UNCERTAIN")
         validate: If True, perform data validation and cleanup
-    
+
     Returns:
         Consolidated DataFrame with cleaned, deduplicated, and sorted data.
         Should maintain all original columns plus any derived quality metrics.
-    
+
     Raises:
         ValueError: If data_batches is empty or contains invalid data structures
-    
+
     Example:
         >>> batches = simulator.get_batch_readings(num_batches=5)
         >>> clean_data = ingest_data(batches, validate=True)
         >>> print(f"Ingested {len(clean_data)} readings from {len(batches)} batches")
-    
+
     CANDIDATE TODO:
     - Implement robust data ingestion
     - Handle edge cases (empty batches, all bad quality, etc.)
@@ -65,12 +65,12 @@ def ingest_data(
     """
     if not isinstance(data_batches, list):
         raise ValueError("data_batches must be a list")
-    
+
     valid_batches = [b for b in data_batches if isinstance(b, pd.DataFrame)]
 
     if len(valid_batches) == 0:
         raise ValueError("data_batches is empty or contains no valid DataFrames")
-    
+
     df = pd.concat(valid_batches, ignore_index=True)
 
     # field validation
@@ -110,13 +110,13 @@ def detect_anomalies(
 ) -> pd.DataFrame:
     """
     Detect anomalies in sensor data using statistical methods.
-    
+
     Industrial sensors can produce anomalous readings due to:
     - Equipment malfunctions
     - Environmental changes
     - Sensor calibration drift
     - Communication errors
-    
+
     Args:
         data: DataFrame from ingest_data() containing sensor readings
         sensor_name: Name of the sensor to analyze (e.g., "temperature")
@@ -126,22 +126,22 @@ def detect_anomalies(
             - "rolling": Flag based on rolling window statistics
         threshold: Sensitivity parameter (interpretation depends on method)
         rolling_window: Window size for rolling method (otherwise ignored)
-    
+
     Returns:
         DataFrame with original data plus new columns:
             - is_anomaly (bool): True if reading is anomalous
             - anomaly_score (float): Numeric score indicating severity
             - detection_method (str): Method used for detection
-    
+
     Raises:
         ValueError: If sensor_name not found or method not supported
         ValueError: If insufficient data for the chosen method
-    
+
     Example:
         >>> anomalies = detect_anomalies(clean_data, "temperature", method="zscore", threshold=3.0)
         >>> num_anomalies = anomalies['is_anomaly'].sum()
         >>> print(f"Found {num_anomalies} anomalies in temperature data")
-    
+
     CANDIDATE TODO:
     - Implement at least the "zscore" method (others are optional but valued)
     - Handle missing values appropriately
@@ -189,11 +189,10 @@ def detect_anomalies(
     sensor_df["is_anomaly"] = sensor_df["anomaly_score"] > threshold
 
     # merge anomaly info into the original df
-    # Note: we require the `on="timestamp", how="left"` because if there are 
+    # Note: we require the `on="timestamp", how="left"` because if there are
     #   duplicate timestamps or multiplesensors, the merge can cause extra rows or NaNs
     df = df.merge(
-        sensor_df[["timestamp", "anomaly_score", "is_anomaly"]], 
-        on="timestamp", how="left"
+        sensor_df[["timestamp", "anomaly_score", "is_anomaly"]], on="timestamp", how="left"
     )
 
     return df
@@ -206,20 +205,20 @@ def summarize_metrics(
 ) -> Dict[str, Dict[str, float]]:
     """
     Generate summary statistics for industrial sensor data.
-    
+
     Summaries help operators and engineers understand system behavior:
     - Overall sensor performance
     - Data quality metrics
     - Temporal patterns
     - Anomaly rates
-    
+
     Args:
         data: DataFrame from ingest_data() or detect_anomalies()
         group_by: Column to group by (typically "sensor")
         time_window: Optional pandas frequency string for time-based aggregation
             Examples: "1h" (hourly), "15min" (15 minutes), "1d" (daily)
             If None, compute overall statistics without time grouping
-    
+
     Returns:
         Nested dictionary structure:
         {
@@ -236,19 +235,19 @@ def summarize_metrics(
             },
             ...
         }
-        
+
         If time_window is specified, returns time-indexed groups.
-    
+
     Raises:
         ValueError: If group_by column doesn't exist
         ValueError: If data is empty or invalid
-    
+
     Example:
         >>> metrics = summarize_metrics(anomaly_data, group_by="sensor")
         >>> temp_metrics = metrics["temperature"]
         >>> print(f"Temperature: {temp_metrics['mean']:.1f}°C ± {temp_metrics['std']:.1f}")
         >>> print(f"Data quality: {temp_metrics['good_quality_pct']:.1f}% good readings")
-    
+
     CANDIDATE TODO:
     - Compute essential statistics (mean, std, min, max, count)
     - Calculate data quality metrics (null rate, quality flag distribution)
@@ -297,7 +296,9 @@ def summarize_metrics(
             metrics["max"] = group_df[numeric_cols].max().max()
             metrics["null_count"] = group_df[numeric_cols].isna().sum().sum()
         else:
-            metrics.update({"mean": np.nan, "std": np.nan, "min": np.nan, "max": np.nan, "null_count": 0})
+            metrics.update(
+                {"mean": np.nan, "std": np.nan, "min": np.nan, "max": np.nan, "null_count": 0}
+            )
 
         metrics["count"] = len(group_df)
 
