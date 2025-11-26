@@ -148,10 +148,35 @@ def detect_anomalies(
     - Think about edge cases: what if all data is anomalous? None is?
     - Document your approach and limitations in NOTES.md
     """
-    # TODO: Implement this function
-    raise NotImplementedError(
-        "detect_anomalies() must be implemented by the candidate"
-    )
+    df = data.copy()
+
+    # filter the relevant sensor rows
+    sensor_mask = df["sensor"] == sensor_name
+    sensor_df = df[sensor_mask].copy()
+
+    if sensor_df.empty:
+        raise ValueError(f"No data found for sensor '{sensor_name}'.")
+
+    values = pd.to_numeric(sensor_df["value"], errors="coerce")
+
+    if method == "zscore":
+        mean = values.mean()
+        std = values.std()
+        deviation = (values - mean).abs()
+        if std != 0:
+            sensor_df["anomaly_score"] = deviation / std
+        else:
+            sensor_df["anomaly_score"] = deviation
+
+    # IQR
+    elif method == "iqr":
+        pass
+
+    # ROLLING
+    elif method == "rolling":
+        pass
+
+    return df
 
 
 def summarize_metrics(
