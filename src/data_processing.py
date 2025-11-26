@@ -106,6 +106,7 @@ def detect_anomalies(
     sensor_name: str,
     method: str = "zscore",
     threshold: float = 3.0,
+    rolling_window: int = 5,
 ) -> pd.DataFrame:
     """
     Detect anomalies in sensor data using statistical methods.
@@ -124,6 +125,7 @@ def detect_anomalies(
             - "iqr": Flag values beyond threshold * IQR from quartiles
             - "rolling": Flag based on rolling window statistics
         threshold: Sensitivity parameter (interpretation depends on method)
+        rolling_window: Window size for rolling method (otherwise ignored)
     
     Returns:
         DataFrame with original data plus new columns:
@@ -168,13 +170,31 @@ def detect_anomalies(
         else:
             sensor_df["anomaly_score"] = deviation
 
-    # IQR
     elif method == "iqr":
-        pass
+        q1 = values.quantile(0.25)
+        q3 = values.quantile(0.75)
+        iqr = q3 - q1
+        lower_bound = q1 - threshold * iqr
+        upper_bound = q3 + threshold * iqr
+        sensor_df["anomaly_score"] = ((values < lower_bound) | (values > upper_bound)).astype(float)
 
-    # ROLLING
     elif method == "rolling":
-        pass
+        rolling_mean = values.rolling(window=rolling_window, min_periods=1).mean()
+        rolling_std = values.rolling(window=rolling_window, min_periods=1).std().replace(0, 1)
+        sensor_df["anomaly_score"] = (values - rolling_mean).abs() / rolling_std
+
+    else:
+        raise ValueError(f"Unsupported method '{method}'")
+
+    sensor_df["is_anomaly"] = sensor_df["anomaly_score"] > threshold
+
+    # merge anomaly info into the original df
+    # Note: we require the `on="timestamp", how="left"` because if there are 
+    #   duplicate timestamps or multiplesensors, the merge can cause extra rows or NaNs
+    df = df.merge(
+        sensor_df[["timestamp", "anomaly_score", "is_anomaly"]], 
+        on="timestamp", how="left"
+    )
 
     return df
 
